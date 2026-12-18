@@ -15,6 +15,10 @@ cap = cv2.VideoCapture(pipeline, cv2.CAP_GSTREAMER)
 green_lower = np.array([30, 60, 90], dtype=np.uint8)
 green_upper = np.array([230, 115, 180], dtype=np.uint8)
 
+# TODO: CLAHE 생성 (clipLimit은 2.0, tileGridSize는 8x8로 설정)
+clahe = cv2.createCLAHE(clipLimit=2.0, tileGridSize=(8, 8))
+kernel = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (5, 5))
+
 while True:
     ret, frame = cap.read()
 
@@ -25,7 +29,8 @@ while True:
         break
 
         # TODO: LAB 색공간으로 변환
-    cap_lab = cv2.cvtColor(frame, cv2.COLOR_BGR2LAB)
+    frame_blur = cv2.GaussianBlur(frame,(7,7),0)
+    cap_lab = cv2.cvtColor(frame_blur, cv2.COLOR_BGR2LAB)
 
     # TODO: 각 채널 분리
     l, a, b = cv2.split(cap_lab)
@@ -44,15 +49,11 @@ while True:
     cap_enhanced_rgb =cv2.cvtColor(cap_enhanced_lab, cv2.COLOR_LAB2RGB)
     final_result = cv2.bitwise_and(cap_enhanced_rgb, cap_enhanced_rgb, mask=mask_enhanced)
 
-    kernel = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (5, 5))
-
     cap_mask_opened = cv2.morphologyEx(mask_enhanced, cv2.MORPH_OPEN, kernel)
     cap_mask_closed = cv2.morphologyEx(mask_enhanced, cv2.MORPH_CLOSE, kernel)
 
 
     # TODO: Morphological operation을 적용하여 최종 binary mask 생성
-
-    kernel = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (5, 5))
 
     cap_mask_opened2 = cv2.morphologyEx(mask_enhanced, cv2.MORPH_OPEN, kernel, iterations=2)
     cap_mask_closed3 = cv2.morphologyEx(cap_mask_opened2, cv2.MORPH_CLOSE, kernel, iterations=3)
@@ -127,11 +128,9 @@ while True:
         # 파란색 원
         cv2.circle(final_img_enhanced, center_circle, radius, (0,0,255), 3)
         cv2.circle(final_img_enhanced, center_circle, 5, (0,0,255), -1)
-
-    new = final_img_enhanced
-
+    
     #------------------------------------------
-    cv2.imshow("VideoCapture with GStreamer", frame)
+    cv2.imshow("VideoCapture with GStreamer", cv2.cvtColor(final_img_enhanced, cv2.COLOR_RGB2BGR))
 
 cap.release()
 cv2.destroyAllWindows() #poop poop
