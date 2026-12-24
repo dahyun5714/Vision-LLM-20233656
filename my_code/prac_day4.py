@@ -1,4 +1,11 @@
+import os
+import sys
 from pathlib import Path
+
+# 가상환경 밖에서 실행해도 (VS Code ▶ 버튼, venv 안 켠 터미널) 자동으로 venv 파이썬으로 다시 실행
+VENV_PY = Path.home() / "vision-llm/.venv/bin/python"
+if sys.prefix == sys.base_prefix and VENV_PY.exists():
+    os.execv(str(VENV_PY), [str(VENV_PY), *sys.argv])
 
 import cv2
 import numpy as np
@@ -7,7 +14,8 @@ from mediapipe.tasks import python
 from mediapipe.tasks.python import vision
 
 
-MODEL_PATH = Path(__file__).resolve().parent / "src/models/MediaPipe/hand_landmarker.task"
+ROOT = Path(__file__).resolve().parents[1]   # 저장소 최상위 폴더 (my_code의 한 단계 위)
+MODEL_PATH = ROOT / "src/models/MediaPipe/hand_landmarker.task"
 
 pipeline = (
     "nvarguscamerasrc sensor-id=0 ! "

@@ -2,3 +2,5 @@ src/datasets/*
 **/.venv
 *.pt
 *.pth
+src/output/*
+!src/output/.gitkeep

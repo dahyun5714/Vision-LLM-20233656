@@ -5,11 +5,19 @@
 손 인식(MediaPipe)부터 효과까지 전부 Jetson 안에서 실시간 처리.
 
 키보드 (영상 창 클릭 후): q 종료 / f 바로 발사 / d 인식 표시 / s 저장 / m 좌우 반전
-실행: venv 켜고 python kamehameha.py
+실행: python my_code/kamehameha.py  (venv를 안 켜도 자동으로 venv 파이썬으로 실행됨)
 """
+import os
+import sys
+from pathlib import Path
+
+# 가상환경 밖에서 실행해도 (VS Code ▶ 버튼, venv 안 켠 터미널) 자동으로 venv 파이썬으로 다시 실행
+VENV_PY = Path.home() / "vision-llm/.venv/bin/python"
+if sys.prefix == sys.base_prefix and VENV_PY.exists():
+    os.execv(str(VENV_PY), [str(VENV_PY), *sys.argv])
+
 import time
 from collections import deque
-from pathlib import Path
 
 import cv2
 import numpy as np
@@ -17,7 +25,7 @@ import mediapipe as mp
 from mediapipe.tasks import python
 from mediapipe.tasks.python import vision
 
-BASE_DIR = Path(__file__).resolve().parent
+BASE_DIR = Path(__file__).resolve().parents[1]   # 저장소 최상위 폴더 (my_code의 한 단계 위)
 HAND_MODEL = BASE_DIR / "src/models/MediaPipe/hand_landmarker.task"
 OUTPUT_DIR = BASE_DIR / "src/output"
 

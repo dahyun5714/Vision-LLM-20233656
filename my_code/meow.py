@@ -1,10 +1,20 @@
+import os
+import sys
+from pathlib import Path
+
+# 가상환경 밖에서 실행해도 (VS Code ▶ 버튼, venv 안 켠 터미널) 자동으로 venv 파이썬으로 다시 실행
+VENV_PY = Path.home() / "vision-llm/.venv/bin/python"
+if sys.prefix == sys.base_prefix and VENV_PY.exists():
+    os.execv(str(VENV_PY), [str(VENV_PY), *sys.argv])
+
 import cv2
 import mediapipe as mp
 from mediapipe.tasks import python
 from mediapipe.tasks.python import vision
 
+ROOT = Path(__file__).resolve().parents[1]   # 저장소 최상위 폴더 (my_code의 한 단계 위)
 
-base_option = python.BaseOptions(model_asset_path="src/models/MediaPipe/hand_landmarker.task")  # 모델 경로 지정하는 옵션
+base_option = python.BaseOptions(model_asset_path=str(ROOT / "src/models/MediaPipe/hand_landmarker.task"))  # 모델 경로 지정하는 옵션
 options = vision.HandLandmarkerOptions(base_options=base_option, num_hands=2)                   # 모델 경로와 최대 손 개수 지정
 hand_detector = vision.HandLandmarker.create_from_options(options)                              # 해당 옵션으로 손 검출하는 객체 생성
 connections = vision.HandLandmarksConnections.HAND_CONNECTIONS                                  # 각 landmark를 잇는 연결선 정보
