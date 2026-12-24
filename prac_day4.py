@@ -32,7 +32,7 @@ kernel = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (5, 5))
 
 options = vision.HandLandmarkerOptions(
     base_options=python.BaseOptions(model_asset_path=str(MODEL_PATH)),
-    num_hands=1,
+    num_hands=4,
 )
 hand_detector = vision.HandLandmarker.create_from_options(options)
 
@@ -55,7 +55,7 @@ while True:
     frame = cv2.resize(frame, (640, 360))
     h, w = frame.shape[:2]
 
-    lab = cv2.cvtColor(frame, cv2.COLOR_BRG2LAB)
+    lab = cv2.cvtColor(frame, cv2.COLOR_BGR2LAB)
     l , a ,b = cv2.split(lab)
     lab = cv2.merge((clahe.apply(l),a, b))
 
