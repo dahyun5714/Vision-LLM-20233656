@@ -34,14 +34,16 @@ PIPELINE = (
     "appsink drop=true max-buffers=1 sync=false"
 )
 
-FRAME_W, FRAME_H = 640, 360
+FRAME_W, FRAME_H = 640, 360   # 화면 표시와 그리기 크기 (손 인식은 원본 1280x720으로 해서 정확도 유지)
 FLIP_VERTICAL = True     # meow.py처럼 카메라 영상이 뒤집혀 있으면 True
-MIRROR = True            # 거울처럼 좌우 반전 (그릴 때 방향이 자연스러움)
+MIRROR = False           # 좌우 반전 추가 여부 (flip 0만으로 이미 거울처럼 보임, 실행 중 m 키로 전환)
 
-SMOOTHING = 0.5          # 손끝 떨림 보정 (0~1, 작을수록 부드럽지만 느리게 따라옴)
+# 손끝 떨림 보정 (One Euro 필터): 손이 멈춰 있으면 강하게, 빨리 움직이면 약하게 보정
+FILTER_MIN_CUTOFF = 1.5  # 작을수록 멈춰 있을 때 더 부드러움 (떨리면 낮추기)
+FILTER_BETA = 0.01       # 클수록 빠른 움직임을 덜 늦게 따라옴 (선이 늦게 따라오면 올리기)
 STABLE_FRAMES = 3        # 손 모양이 이 프레임 수만큼 연속으로 같아야 모드 변경 (오인식 방지)
 CLEAR_HOLD_SEC = 1.0     # 손바닥을 이 시간 동안 펴고 있으면 전체 지우기
-MAX_JUMP = 80            # 손끝이 한 프레임에 이보다 멀리 튀면 선을 잇지 않음
+MAX_JUMP = 120           # 손끝이 한 프레임에 이보다 멀리 튀면 선을 잇지 않음
 ERASER_SCALE = 4         # 지우개는 붓보다 이만큼 굵게
 
 PALETTE = [              # (이름, BGR 색)
@@ -59,6 +61,37 @@ BAR_H = 50               # 위쪽 팔레트 높이
 # 손가락별 (끝, 둘째 마디) landmark index: 검지, 중지, 약지, 소지
 FINGERS = ((8, 6), (12, 10), (16, 14), (20, 18))
 INDEX_TIP = 8
+
+
+class OneEuroFilter:
+    """좌표 떨림 보정. 속도가 느리면 많이 거르고, 빠르면 적게 걸러서 지연을 줄인다."""
+
+    def __init__(self, min_cutoff, beta, d_cutoff=1.0):
+        self.min_cutoff, self.beta, self.d_cutoff = min_cutoff, beta, d_cutoff
+        self.x_prev = self.dx_prev = self.t_prev = None
+
+    @staticmethod
+    def _alpha(cutoff, dt):
+        tau = 1.0 / (2 * np.pi * cutoff)
+        return 1.0 / (1.0 + tau / dt)
+
+    def reset(self):
+        self.x_prev = self.dx_prev = self.t_prev = None
+
+    def __call__(self, x, t):
+        x = np.asarray(x, dtype=np.float32)
+        if self.x_prev is None:
+            self.x_prev, self.dx_prev, self.t_prev = x, np.zeros_like(x), t
+            return x
+        dt = max(t - self.t_prev, 1e-3)
+        dx = (x - self.x_prev) / dt
+        a_d = self._alpha(self.d_cutoff, dt)
+        dx_hat = a_d * dx + (1 - a_d) * self.dx_prev
+        cutoff = self.min_cutoff + self.beta * np.linalg.norm(dx_hat)
+        a = self._alpha(cutoff, dt)
+        x_hat = a * x + (1 - a) * self.x_prev
+        self.x_prev, self.dx_prev, self.t_prev = x_hat, dx_hat, t
+        return x_hat
 
 
 def fingers_up(pts):
@@ -109,8 +142,8 @@ def main():
         base_options=python.BaseOptions(model_asset_path=str(MODEL_PATH)),
         running_mode=vision.RunningMode.VIDEO,      # 이전 프레임을 이어서 추적 → 덜 끊기고 빠름
         num_hands=1,
-        min_hand_detection_confidence=0.6,
-        min_hand_presence_confidence=0.6,
+        min_hand_detection_confidence=0.5,
+        min_hand_presence_confidence=0.5,
         min_tracking_confidence=0.5,
     )
     detector = vision.HandLandmarker.create_from_options(options)
@@ -122,7 +155,7 @@ def main():
     mirror, show_skeleton = MIRROR, True
     color_idx, brush = 0, 8
     mode, candidate, candidate_count = "IDLE", "IDLE", 0
-    tip_smooth, prev_point = None, None
+    tip_filter, prev_point = OneEuroFilter(FILTER_MIN_CUTOFF, FILTER_BETA), None
     clear_start, cleared = None, False
     last_ts, fps, t_prev = 0, 0.0, time.monotonic()
 
@@ -152,10 +185,12 @@ def main():
             frame = cv2.flip(frame, 0)
         if mirror:
             frame = cv2.flip(frame, 1)
-        frame = cv2.resize(frame, (FRAME_W, FRAME_H))
+        full = frame                                     # 손 인식용 원본 해상도
+        frame = cv2.resize(frame, (FRAME_W, FRAME_H))    # 화면 표시용
 
-        # 2. 손 인식 (VIDEO 모드는 시간이 계속 증가해야 함)
-        rgb = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
+        # 2. 손 인식은 원본 해상도로 (손이 크게 찍혀서 손가락 끝이 더 정확함)
+        #    VIDEO 모드는 시간이 계속 증가해야 함
+        rgb = cv2.cvtColor(full, cv2.COLOR_BGR2RGB)
         ts = max(int(time.monotonic() * 1000), last_ts + 1)
         last_ts = ts
         result = detector.detect_for_video(mp.Image(image_format=mp.ImageFormat.SRGB, data=rgb), ts)
@@ -175,9 +210,8 @@ def main():
                 mode = candidate
 
             # 검지 끝 떨림 보정
-            raw = np.array(pts[INDEX_TIP], dtype=np.float32)
-            tip_smooth = raw if tip_smooth is None else SMOOTHING * raw + (1 - SMOOTHING) * tip_smooth
-            tip = (int(tip_smooth[0]), int(tip_smooth[1]))
+            smooth = tip_filter(pts[INDEX_TIP], ts / 1000.0)
+            tip = (int(smooth[0]), int(smooth[1]))
 
             if show_skeleton:
                 ipts = [(int(x), int(y)) for x, y in pts]
@@ -187,7 +221,7 @@ def main():
                     cv2.circle(frame, p, 2, (120, 120, 120), -1)
         else:
             mode, candidate, candidate_count = "IDLE", "IDLE", 0
-            tip_smooth = None
+            tip_filter.reset()
 
         # 4. 그리기
         name, color = PALETTE[color_idx]
