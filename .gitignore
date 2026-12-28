@@ -1,6 +1,6 @@
 src/datasets/*
 **/.venv
-*.pt
-*.pth
+# *.pt
+# *.pth
 src/output/*
 !src/output/.gitkeep
