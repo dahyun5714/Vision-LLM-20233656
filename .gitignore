@@ -4,3 +4,6 @@ src/datasets/*
 # *.pth
 src/output/*
 !src/output/.gitkeep
+.env
+*.tar
+*.tar.gz

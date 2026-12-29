@@ -25,7 +25,7 @@ while True:
         break
     if cv2.waitKey(1) & 0xFF == ord("q"):
         break
-
+    frame = cv2.flip(frame, 0)
     results = model.predict(
         source=frame,   # source image
         conf=0.25,      # Confidence Threshold
