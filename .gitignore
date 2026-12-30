@@ -7,3 +7,12 @@ src/output/*
 .env
 *.tar
 *.tar.gz
+whisper.cpp/
+*/gguf
+src/models/Gemma4/
+.venv
+.piper_venv
+src/models/Piper/
+.piper_venv/
+src/audio/*
+!src/audio/.gitkeep
